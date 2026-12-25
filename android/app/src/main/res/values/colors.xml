@@ -2,4 +2,5 @@
 <resources>
     <color name="primary">#6366F1</color>
     <color name="background">#0F172A</color>
+    <color name="ic_launcher_background">#0F172A</color>
 </resources>

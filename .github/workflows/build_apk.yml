@@ -1,0 +1,79 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Release Routine APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Print Flutter & Dart Version
+        run: flutter --version
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Android Release APK
+        run: flutter build apk --release --no-tree-shake-icons
+
+      - name: Rename APK for Easy Download
+        run: |
+          mkdir -p build_output
+          cp build/app/outputs/flutter-apk/app-release.apk build_output/Routine.apk
+          ls -lh build_output
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Routine_App
+          path: build_output/Routine.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Routine ${{ github.ref_name }}
+          body: |
+            ## Routine ${{ github.ref_name }}
+            Universal daily routine, classic twin-bell alarm clock & study tracker.
+
+            ### Highlights
+            - Works for **any exam or daily routine** (SSC, Railway, Banking, UPSC, WBCS, NEET, JEE, Board, College, etc.)
+            - **Reliable background alarms** using native Android `AlarmManager.setAlarmClock()` + `ForegroundService` (`stopWithTask="false"`) — rings even after swiping the app away, screen off, or phone reboot
+            - **Classic old twin-bell alarm clock sound** (`classic_alarm.wav`) looping on `USAGE_ALARM` stream until dismissed
+            - **New custom "Routine" app logo** (adaptive launcher icons + notification vector icon)
+            - PIN & Fingerprint app lock + Study Log tracker
+
+            ### Download & Setup
+            1. Download **`Routine.apk`** below and install it on your Android phone (uninstall the older RRB NTPC Routine APK first).
+            2. Open **Settings** and make sure **Notifications**, **Exact Alarms**, **Full-Screen Alarm Alert**, and **Unrestricted Battery** are all enabled.
+            3. Tap **Test (5s)** on the Routines tab and swipe the app away to test!
+          files: build_output/Routine.apk
+          generate_release_notes: true

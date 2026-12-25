@@ -11,7 +11,6 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -21,30 +20,54 @@ void main() async {
     ),
   );
 
-  // Initialize offline storage & default RRB NTPC routines
   await StorageService.init();
-
-  // Initialize background notification & persistent alarm engine
   await AlarmService.init(rootNavigatorKey);
 
-  runApp(const RrbNtpcRoutineApp());
+  runApp(const RoutineApp());
 }
 
-class RrbNtpcRoutineApp extends StatelessWidget {
-  const RrbNtpcRoutineApp({super.key});
+class RoutineApp extends StatefulWidget {
+  const RoutineApp({super.key});
+
+  @override
+  State<RoutineApp> createState() => _RoutineAppState();
+}
+
+class _RoutineAppState extends State<RoutineApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Open AlarmRingingScreen immediately if app was launched from a ringing alarm
+      AlarmService.checkAndShowActiveAlarm();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AlarmService.syncCompletedOnceRoutines();
+      AlarmService.checkAndShowActiveAlarm();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final bool hasPin = StorageService.getUserPin() != null;
     final bool isSecurityOn = StorageService.isSecurityEnabled();
 
-    // If PIN is enabled and set, start with Lock Screen
-    final Widget initialScreen = (isSecurityOn && hasPin)
-        ? const LockScreen()
-        : const HomeScreen();
+    final Widget initialScreen =
+        (isSecurityOn && hasPin) ? const LockScreen() : const HomeScreen();
 
     return MaterialApp(
-      title: 'RRB NTPC Routine & Study Companion',
+      title: 'Routine',
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
       theme: AppTheme.darkTheme,

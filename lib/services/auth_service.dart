@@ -21,7 +21,7 @@ class AuthService {
 
     try {
       return await _auth.authenticate(
-        localizedReason: 'Scan your fingerprint or face to open RRB NTPC Companion',
+        localizedReason: 'Scan your fingerprint or face to unlock Routine',
         options: const AuthenticationOptions(
           stickyAuth: true,
           biometricOnly: false,
@@ -35,7 +35,7 @@ class AuthService {
 
   static bool verifyPin(String enteredPin) {
     final storedPin = StorageService.getUserPin();
-    if (storedPin == null) return true; // no pin set yet
+    if (storedPin == null) return true;
     return storedPin == enteredPin;
   }
 }

@@ -23,14 +23,13 @@ if (flutterVersionName == null) {
 }
 
 android {
-    namespace = "com.rrb.ntpc.routine"
+    namespace = "com.routine.app"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        coreLibraryDesugaringEnabled true
     }
 
     kotlinOptions {
@@ -38,7 +37,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.rrb.ntpc.routine"
+        applicationId = "com.routine.app"
         minSdk = 23
         targetSdk = 34
         versionCode = flutterVersionCode.toInteger()
@@ -57,8 +56,4 @@ android {
 
 flutter {
     source = "../.."
-}
-
-dependencies {
-    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"
 }

@@ -7,17 +7,20 @@ import 'home_screen.dart';
 
 class LockScreen extends StatefulWidget {
   final bool isInitialSetup;
+  final bool returnOnComplete;
 
   const LockScreen({
     super.key,
     this.isInitialSetup = false,
+    this.returnOnComplete = false,
   });
 
   @override
   State<LockScreen> createState() => _LockScreenState();
 }
 
-class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateMixin {
+class _LockScreenState extends State<LockScreen>
+    with SingleTickerProviderStateMixin {
   String _pin = '';
   String? _errorMessage;
   late AnimationController _shakeController;
@@ -30,7 +33,6 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
       duration: const Duration(milliseconds: 350),
     );
 
-    // Auto trigger biometric if security enabled
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!widget.isInitialSetup && StorageService.isSecurityEnabled()) {
         _triggerBiometrics();
@@ -75,19 +77,17 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
 
   Future<void> _verifyOrSetPin() async {
     if (widget.isInitialSetup || StorageService.getUserPin() == null) {
-      // Set new PIN
       await StorageService.setUserPin(_pin);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('PIN Successfully Created!'),
+            content: Text('PIN Successfully Saved!'),
             backgroundColor: Color(0xFF10B981),
           ),
         );
         _unlockApp();
       }
     } else {
-      // Verify existing PIN
       if (AuthService.verifyPin(_pin)) {
         _unlockApp();
       } else {
@@ -101,6 +101,10 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
   }
 
   void _unlockApp() {
+    if (widget.returnOnComplete && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop(true);
+      return;
+    }
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         pageBuilder: (context, anim, secAnim) => const HomeScreen(),
@@ -123,23 +127,33 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
           child: Column(
             children: [
               const Spacer(),
-              // Header Icon & Lock Animation
+              // Routine App Logo Badge
               Container(
-                padding: const EdgeInsets.all(18),
+                width: 82,
+                height: 82,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF6366F1).withOpacity(0.15),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFF6366F1).withOpacity(0.3)),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: const Color(0xFF6366F1).withOpacity(0.55),
+                    width: 2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF6366F1).withOpacity(0.35),
+                      blurRadius: 20,
+                      spreadRadius: 2,
+                    ),
+                  ],
                 ),
-                child: const Icon(
-                  Icons.lock_rounded,
-                  size: 42,
-                  color: Color(0xFF6366F1),
+                clipBehavior: Clip.antiAlias,
+                child: Image.asset(
+                  'assets/icons/app_icon.png',
+                  fit: BoxFit.cover,
                 ),
               ),
               const SizedBox(height: 20),
               Text(
-                isSetup ? 'Set Security PIN' : 'Enter Security PIN',
+                isSetup ? 'Set Security PIN' : 'Unlock Routine',
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
@@ -149,8 +163,8 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
               const SizedBox(height: 8),
               Text(
                 isSetup
-                    ? 'Create a 4-digit PIN to protect your RRB NTPC routine & notes'
-                    : 'Use your PIN or fingerprint to access your study planner',
+                    ? 'Create a 4-digit PIN to protect your routines & study notes'
+                    : 'Use your PIN or fingerprint to open Routine',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 13,
@@ -159,7 +173,6 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
               ),
               const SizedBox(height: 24),
 
-              // Error display
               if (_errorMessage != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12.0),
@@ -173,7 +186,6 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
                   ),
                 ),
 
-              // Custom Keypad with Shake Animation on incorrect PIN
               AnimatedBuilder(
                 animation: _shakeController,
                 builder: (context, child) {
@@ -186,7 +198,8 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
                 child: CustomPinPad(
                   currentPin: _pin,
                   maxLength: 4,
-                  showBiometric: !isSetup && StorageService.isBiometricEnabled(),
+                  showBiometric:
+                      !isSetup && StorageService.isBiometricEnabled(),
                   onDigitPressed: _onDigit,
                   onDeletePressed: _onDelete,
                   onBiometricPressed: _triggerBiometrics,
@@ -195,16 +208,20 @@ class _LockScreenState extends State<LockScreen> with SingleTickerProviderStateM
 
               const Spacer(),
 
-              // Skip option if first time setup
               if (isSetup)
                 TextButton(
-                  onPressed: () {
-                    StorageService.setSecurityEnabled(false);
-                    _unlockApp();
+                  onPressed: () async {
+                    if (widget.returnOnComplete &&
+                        Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop(false);
+                    } else {
+                      await StorageService.setSecurityEnabled(false);
+                      _unlockApp();
+                    }
                   },
-                  child: const Text(
-                    'Skip PIN setup for now',
-                    style: TextStyle(color: Color(0xFF64748B)),
+                  child: Text(
+                    widget.returnOnComplete ? 'Cancel' : 'Skip PIN setup for now',
+                    style: const TextStyle(color: Color(0xFF64748B)),
                   ),
                 ),
             ],

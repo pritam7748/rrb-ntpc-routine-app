@@ -5,22 +5,43 @@ import '../models/routine_item.dart';
 import '../models/study_log.dart';
 
 class StorageService {
-  static const _keyRoutines = 'user_routines_v1';
-  static const _keyStudyLogs = 'user_study_logs_v1';
+  static const _keyRoutines = 'routine_items_v2';
+  static const _keyStudyLogs = 'study_logs_v2';
   static const _keyUserPin = 'user_security_pin';
   static const _keyBiometricEnabled = 'is_biometric_enabled';
   static const _keySecurityEnabled = 'is_security_enabled';
-  static const _keyStreakCount = 'rrb_study_streak';
-  static const _keyLastStudyDate = 'rrb_last_study_date';
+  static const _keyStreakCount = 'study_streak_count';
+  static const _keyLastStudyDate = 'study_last_date';
+  static const _keyGoalLabel = 'user_goal_label';
+  static const _keyVibrateEnabled = 'alarm_vibrate_enabled';
 
   static late SharedPreferences _prefs;
 
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
-    // Seed default routines if first time
     if (!_prefs.containsKey(_keyRoutines)) {
-      await _seedDefaultRoutines();
+      await _seedStarterRoutines();
     }
+  }
+
+  // --- EXAM / GOAL LABEL (Customizable for any exam or daily goal) ---
+  static String getGoalLabel() {
+    final val = _prefs.getString(_keyGoalLabel)?.trim();
+    if (val == null || val.isEmpty) return 'Daily Study & Routine';
+    return val;
+  }
+
+  static Future<void> setGoalLabel(String label) async {
+    await _prefs.setString(_keyGoalLabel, label.trim());
+  }
+
+  // --- VIBRATION ---
+  static bool isVibrateEnabled() {
+    return _prefs.getBool(_keyVibrateEnabled) ?? true;
+  }
+
+  static Future<void> setVibrateEnabled(bool enabled) async {
+    await _prefs.setBool(_keyVibrateEnabled, enabled);
   }
 
   // --- ROUTINES ---
@@ -29,8 +50,10 @@ class StorageService {
     if (raw == null || raw.isEmpty) return [];
     try {
       final List decoded = jsonDecode(raw);
-      return decoded.map((item) => RoutineItem.fromJson(item)).toList();
-    } catch (e) {
+      return decoded
+          .map((item) => RoutineItem.fromJson(item as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
       return [];
     }
   }
@@ -61,51 +84,60 @@ class StorageService {
     await saveRoutines(list);
   }
 
-  static Future<void> _seedDefaultRoutines() async {
-    final uuid = const Uuid();
-    final defaultList = [
+  static Future<void> disableRoutinesByIds(List<String> ids) async {
+    if (ids.isEmpty) return;
+    final idSet = ids.toSet();
+    final list = getRoutines();
+    bool changed = false;
+    for (final r in list) {
+      if (idSet.contains(r.id) && r.isEnabled) {
+        r.isEnabled = false;
+        changed = true;
+      }
+    }
+    if (changed) {
+      await saveRoutines(list);
+    }
+  }
+
+  static Future<void> _seedStarterRoutines() async {
+    const uuid = Uuid();
+    final starters = [
       RoutineItem(
         id: uuid.v4(),
-        title: 'Morning Current Affairs & GS Revision',
-        category: 'General Awareness',
+        title: 'Morning Wake-up & Quick Revision',
+        category: 'Revision',
         hour: 6,
         minute: 30,
+        isEnabled: false,
         repeatDays: [1, 2, 3, 4, 5, 6, 7],
         isPersistentAlarm: true,
         colorHex: 0xFF06B6D4,
       ),
       RoutineItem(
         id: uuid.v4(),
-        title: 'Quantitative Aptitude (Maths Formula & Practice)',
-        category: 'Mathematics',
+        title: 'Focused Study Session',
+        category: 'Study',
         hour: 9,
         minute: 30,
+        isEnabled: false,
         repeatDays: [1, 2, 3, 4, 5, 6],
         isPersistentAlarm: true,
         colorHex: 0xFF6366F1,
       ),
       RoutineItem(
         id: uuid.v4(),
-        title: 'General Intelligence & Reasoning Puzzles',
-        category: 'Reasoning',
-        hour: 15,
-        minute: 0,
-        repeatDays: [1, 2, 3, 4, 5, 6],
-        isPersistentAlarm: true,
-        colorHex: 0xFFF59E0B,
-      ),
-      RoutineItem(
-        id: uuid.v4(),
-        title: 'RRB NTPC CBT-1 Full Mock Test & Analysis',
+        title: 'Practice Test / Daily Review',
         category: 'Mock Test',
-        hour: 20,
-        minute: 0,
+        hour: 19,
+        minute: 30,
+        isEnabled: false,
         repeatDays: [1, 2, 3, 4, 5, 6, 7],
         isPersistentAlarm: true,
         colorHex: 0xFFEF4444,
       ),
     ];
-    await saveRoutines(defaultList);
+    await saveRoutines(starters);
   }
 
   // --- STUDY LOGS ---
@@ -114,11 +146,12 @@ class StorageService {
     if (raw == null || raw.isEmpty) return [];
     try {
       final List decoded = jsonDecode(raw);
-      final list = decoded.map((item) => StudyLog.fromJson(item)).toList();
-      // sort latest first
+      final list = decoded
+          .map((item) => StudyLog.fromJson(item as Map<String, dynamic>))
+          .toList();
       list.sort((a, b) => b.date.compareTo(a.date));
       return list;
-    } catch (e) {
+    } catch (_) {
       return [];
     }
   }
@@ -147,7 +180,9 @@ class StorageService {
   }
 
   static Future<void> _updateStreak() async {
-    final todayStr = DateTime.now().toIso8601String().substring(0, 10);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final todayStr = today.toIso8601String().substring(0, 10);
     final lastDateStr = _prefs.getString(_keyLastStudyDate);
 
     if (lastDateStr == null) {
@@ -155,7 +190,7 @@ class StorageService {
       await _prefs.setString(_keyLastStudyDate, todayStr);
     } else if (lastDateStr != todayStr) {
       final lastDate = DateTime.parse(lastDateStr);
-      final diff = DateTime.now().difference(lastDate).inDays;
+      final diff = today.difference(lastDate).inDays;
       if (diff == 1) {
         final current = _prefs.getInt(_keyStreakCount) ?? 0;
         await _prefs.setInt(_keyStreakCount, current + 1);

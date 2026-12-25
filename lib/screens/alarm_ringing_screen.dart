@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../services/alarm_service.dart';
@@ -7,13 +8,11 @@ import 'study_log_screen.dart';
 class AlarmRingingScreen extends StatefulWidget {
   final String title;
   final String category;
-  final int? alarmId; // ✅ যুক্ত করা হয়েছে
 
   const AlarmRingingScreen({
     super.key,
     required this.title,
     required this.category,
-    this.alarmId, // ✅ যুক্ত করা হয়েছে
   });
 
   @override
@@ -23,20 +22,31 @@ class AlarmRingingScreen extends StatefulWidget {
 class _AlarmRingingScreenState extends State<AlarmRingingScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _bellController;
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
   late int num1;
   late int num2;
   late int solution;
   final TextEditingController _mathAnswerController = TextEditingController();
   bool _showMathChallenge = false;
   String? _mathError;
+  bool _isStopping = false;
 
   @override
   void initState() {
     super.initState();
+    AlarmService.isRingingScreenOpen = true;
+
     _bellController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 150),
+      duration: const Duration(milliseconds: 110),
     )..repeat(reverse: true);
+
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() => _now = DateTime.now());
+      }
+    });
 
     _generateMathChallenge();
   }
@@ -50,24 +60,30 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
 
   @override
   void dispose() {
+    AlarmService.isRingingScreenOpen = false;
+    _clockTimer?.cancel();
     _bellController.dispose();
     _mathAnswerController.dispose();
     super.dispose();
   }
 
   Future<void> _dismissAlarm({bool openStudyLog = false}) async {
-    // ✅ নির্দিষ্ট অ্যালার্মটি সাথে সাথে ব্যাকগ্রাউন্ড সার্ভিসসহ বন্ধ হবে
-    await AlarmService.stopAlarm(widget.alarmId);
-    if (mounted) {
-      if (openStudyLog) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => const StudyLogScreen(),
+    if (_isStopping) return;
+    _isStopping = true;
+    await AlarmService.stopAlarm();
+    AlarmService.isRingingScreenOpen = false;
+
+    if (!mounted) return;
+    if (openStudyLog) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (context) => StudyLogScreen(
+            onLogsChanged: AlarmService.onDataChanged,
           ),
-        );
-      } else {
-        Navigator.of(context).pop();
-      }
+        ),
+      );
+    } else if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
     }
   }
 
@@ -85,13 +101,13 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final hourDisplay = now.hour > 12 ? now.hour - 12 : (now.hour == 0 ? 12 : now.hour);
-    final minDisplay = now.minute.toString().padLeft(2, '0');
-    final amPm = now.hour >= 12 ? 'PM' : 'AM';
+    final hourDisplay =
+        _now.hour > 12 ? _now.hour - 12 : (_now.hour == 0 ? 12 : _now.hour);
+    final minDisplay = _now.minute.toString().padLeft(2, '0');
+    final amPm = _now.hour >= 12 ? 'PM' : 'AM';
 
     return PopScope(
-      canPop: false, // Cannot bypass back button without dismissing
+      canPop: false,
       child: Scaffold(
         backgroundColor: const Color(0xFF0F172A),
         body: Container(
@@ -99,37 +115,40 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
           height: double.infinity,
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              colors: [Color(0xFF1E1B4B), Color(0xFF0F172A), Color(0xFF31102A)],
+              colors: [Color(0xFF1E1B4B), Color(0xFF0F172A), Color(0xFF3B1122)],
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
             ),
           ),
           child: SafeArea(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20),
               child: Column(
                 children: [
                   const SizedBox(height: 10),
-                  // App Badge
+                  // Status Badge
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444).withOpacity(0.2),
+                      color: const Color(0xFFF59E0B).withOpacity(0.18),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFEF4444)),
+                      border: Border.all(color: const Color(0xFFF59E0B)),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 16),
+                        Icon(Icons.alarm_on_rounded,
+                            color: Color(0xFFFBBF24), size: 16),
                         SizedBox(width: 6),
                         Text(
-                          'PERSISTENT ALARM IS RINGING',
+                          'ALARM RINGING',
                           style: TextStyle(
-                            color: Color(0xFFEF4444),
+                            color: Color(0xFFFBBF24),
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
-                            letterSpacing: 0.5,
+                            letterSpacing: 1.0,
                           ),
                         ),
                       ],
@@ -138,11 +157,11 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
 
                   const SizedBox(height: 20),
 
-                  // Big Clock Display
+                  // Big Live Clock Display
                   Text(
                     '$hourDisplay:$minDisplay',
                     style: const TextStyle(
-                      fontSize: 54,
+                      fontSize: 58,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
                       letterSpacing: 1.5,
@@ -159,35 +178,36 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
 
                   const Spacer(),
 
-                  // Pulsing Animated Bell
+                  // Pulsing Shaking Classic Twin-Bell Alarm Icon
                   AnimatedPulseRing(
-                    pulseColor: const Color(0xFFEF4444),
-                    maxRadius: 110,
+                    pulseColor: const Color(0xFFF59E0B),
+                    maxRadius: 118,
                     child: AnimatedBuilder(
                       animation: _bellController,
                       builder: (context, child) {
-                        final angle = (_bellController.value - 0.5) * 0.4;
+                        final angle = (_bellController.value - 0.5) * 0.36;
                         return Transform.rotate(
                           angle: angle,
                           child: Container(
-                            width: 120,
-                            height: 120,
+                            width: 126,
+                            height: 126,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               gradient: const RadialGradient(
-                                colors: [Color(0xFFEF4444), Color(0xFF991B1B)],
+                                colors: [Color(0xFFF59E0B), Color(0xFFDC2626)],
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(0xFFEF4444).withOpacity(0.5),
-                                  blurRadius: 30,
+                                  color:
+                                      const Color(0xFFEF4444).withOpacity(0.5),
+                                  blurRadius: 32,
                                   spreadRadius: 8,
                                 ),
                               ],
                             ),
                             child: const Icon(
-                              Icons.notifications_active_rounded,
-                              size: 64,
+                              Icons.alarm_rounded,
+                              size: 68,
                               color: Colors.white,
                             ),
                           ),
@@ -198,13 +218,13 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
 
                   const Spacer(),
 
-                  // Routine Information
+                  // Routine Information Card
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
                       color: const Color(0xFF1E293B),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: const Color(0xFF334155)),
                     ),
                     child: Column(
@@ -215,7 +235,7 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                             color: Color(0xFF06B6D4),
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            letterSpacing: 1,
+                            letterSpacing: 1.0,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -224,13 +244,14 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 18,
+                            fontSize: 20,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         const Text(
-                          'অ্যালার্ম বন্ধ না করা পর্যন্ত বাজতেই থাকবে!',
+                          'পুরনো অ্যালার্ম ঘড়ির মতো একটানা বাজবে — বন্ধ না করা পর্যন্ত থামবে না!',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             color: Color(0xFF94A3B8),
                             fontSize: 12,
@@ -240,20 +261,20 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                     ),
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 22),
 
-                  // Math Challenge or Direct Stop
+                  // Optional Wake-Up Math Challenge
                   if (_showMathChallenge) ...[
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF334155).withOpacity(0.5),
+                        color: const Color(0xFF334155).withOpacity(0.55),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Column(
                         children: [
                           Text(
-                            'Solve RRB NTPC Math: $num1 + $num2 = ?',
+                            'Solve to Wake Up: $num1 + $num2 = ?',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 16,
@@ -277,7 +298,9 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                                   decoration: const InputDecoration(
                                     hintText: 'Answer',
                                     contentPadding: EdgeInsets.symmetric(
-                                        vertical: 10, horizontal: 10),
+                                      vertical: 10,
+                                      horizontal: 10,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -297,7 +320,9 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                               child: Text(
                                 _mathError!,
                                 style: const TextStyle(
-                                    color: Color(0xFFEF4444), fontSize: 12),
+                                  color: Color(0xFFEF4444),
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                         ],
@@ -309,12 +334,12 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                   // Action Buttons
                   Row(
                     children: [
-                      // Direct Dismiss
                       Expanded(
                         child: ElevatedButton.icon(
                           onPressed: () => _dismissAlarm(openStudyLog: false),
-                          icon: const Icon(Icons.alarm_off_rounded, color: Colors.white),
-                          label: const Text('বন্ধ করুন (Dismiss)'),
+                          icon: const Icon(Icons.alarm_off_rounded,
+                              color: Colors.white),
+                          label: const Text('বন্ধ করুন (Stop)'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFFEF4444),
                             padding: const EdgeInsets.symmetric(vertical: 14),
@@ -322,12 +347,12 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                         ),
                       ),
                       const SizedBox(width: 12),
-                      // Wake up & Open Study Log
                       Expanded(
                         child: ElevatedButton.icon(
                           onPressed: () => _dismissAlarm(openStudyLog: true),
-                          icon: const Icon(Icons.menu_book_rounded, color: Colors.white),
-                          label: const Text('পড়তে বসুন (Study)'),
+                          icon: const Icon(Icons.menu_book_rounded,
+                              color: Colors.white),
+                          label: const Text('পড়তে বসুন (Log)'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF10B981),
                             padding: const EdgeInsets.symmetric(vertical: 14),
@@ -338,19 +363,17 @@ class _AlarmRingingScreenState extends State<AlarmRingingScreen>
                   ),
                   const SizedBox(height: 8),
 
-                  // Wake Up Brain Math Challenge Toggle
                   if (!_showMathChallenge)
                     TextButton.icon(
                       onPressed: () {
-                        setState(() {
-                          _showMathChallenge = true;
-                        });
+                        setState(() => _showMathChallenge = true);
                       },
                       icon: const Icon(Icons.calculate_outlined,
                           color: Color(0xFF94A3B8), size: 16),
                       label: const Text(
                         'Wake-up Math Challenge',
-                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                        style:
+                            TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                       ),
                     ),
                 ],

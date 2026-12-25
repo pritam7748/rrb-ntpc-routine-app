@@ -4,7 +4,12 @@ import '../models/study_log.dart';
 import '../services/storage_service.dart';
 
 class StudyLogScreen extends StatefulWidget {
-  const StudyLogScreen({super.key});
+  final VoidCallback? onLogsChanged;
+
+  const StudyLogScreen({
+    super.key,
+    this.onLogsChanged,
+  });
 
   @override
   State<StudyLogScreen> createState() => _StudyLogScreenState();
@@ -14,12 +19,17 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
   List<StudyLog> _logs = [];
   String _selectedFilter = 'All';
 
-  final List<String> _subjects = [
-    'Mathematics (Maths)',
-    'General Intelligence & Reasoning',
-    'General Awareness & Current Affairs',
-    'General Science (Physics/Chem/Bio)',
-    'RRB NTPC Mock Test',
+  final List<String> _subjects = const [
+    'Mathematics',
+    'Reasoning / Logic',
+    'GK & Current Affairs',
+    'Science',
+    'English',
+    'Language / Literature',
+    'Core Subject',
+    'Mock Test',
+    'Revision',
+    'Other',
   ];
 
   @override
@@ -29,9 +39,11 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
   }
 
   void _loadLogs() {
-    setState(() {
-      _logs = StorageService.getStudyLogs();
-    });
+    if (mounted) {
+      setState(() {
+        _logs = StorageService.getStudyLogs();
+      });
+    }
   }
 
   void _openAddLogDialog() {
@@ -39,7 +51,7 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
     String selectedSubject = _subjects[0];
     String topic = '';
     int durationMinutes = 60;
-    int questionsSolved = 25;
+    int questionsSolved = 20;
     String notes = '';
     int confidenceLevel = 4;
     bool needsRevision = true;
@@ -72,7 +84,7 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
-                            'আজ কী পড়লেন? (Add Study Log)',
+                            'আজ কী পড়লেন? (Add Log)',
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -80,7 +92,8 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.close, color: Colors.white70),
+                            icon:
+                                const Icon(Icons.close, color: Colors.white70),
                             onPressed: () => Navigator.pop(context),
                           ),
                         ],
@@ -88,17 +101,18 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                       const Divider(color: Color(0xFF334155)),
                       const SizedBox(height: 12),
 
-                      // Subject Selector
                       const Text(
                         'বিষয় (Subject):',
-                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                        style:
+                            TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                       ),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
                         value: selectedSubject,
                         dropdownColor: const Color(0xFF1E293B),
                         items: _subjects
-                            .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                            .map((s) =>
+                                DropdownMenuItem(value: s, child: Text(s)))
                             .toList(),
                         onChanged: (val) {
                           if (val != null) {
@@ -108,23 +122,24 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Topic
                       const Text(
                         'টপিক বা অধ্যায় (Topic / Chapter):',
-                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                        style:
+                            TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                       ),
                       const SizedBox(height: 6),
                       TextFormField(
                         decoration: const InputDecoration(
-                          hintText: 'e.g. Time & Work, Coding-Decoding, Indian Railways GK',
+                          hintText:
+                              'e.g. Algebra, History Ch. 4, Grammar, Full Mock Test',
                         ),
-                        validator: (val) =>
-                            val == null || val.trim().isEmpty ? 'Please enter topic' : null,
+                        validator: (val) => val == null || val.trim().isEmpty
+                            ? 'Please enter topic'
+                            : null,
                         onSaved: (val) => topic = val!.trim(),
                       ),
                       const SizedBox(height: 14),
 
-                      // Duration & Questions Solved
                       Row(
                         children: [
                           Expanded(
@@ -133,7 +148,8 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                               children: [
                                 const Text(
                                   'পড়ার সময় (মিনিট):',
-                                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                                  style: TextStyle(
+                                      color: Color(0xFF94A3B8), fontSize: 13),
                                 ),
                                 const SizedBox(height: 6),
                                 TextFormField(
@@ -143,8 +159,11 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                                     suffixText: 'mins',
                                   ),
                                   validator: (val) =>
-                                      int.tryParse(val ?? '') == null ? 'Invalid' : null,
-                                  onSaved: (val) => durationMinutes = int.parse(val!),
+                                      int.tryParse(val ?? '') == null
+                                          ? 'Invalid'
+                                          : null,
+                                  onSaved: (val) =>
+                                      durationMinutes = int.parse(val!),
                                 ),
                               ],
                             ),
@@ -155,19 +174,23 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'MCQ প্র্যাকটিস (সংখ্যা):',
-                                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                                  'প্রশ্ন / MCQ (সংখ্যা):',
+                                  style: TextStyle(
+                                      color: Color(0xFF94A3B8), fontSize: 13),
                                 ),
                                 const SizedBox(height: 6),
                                 TextFormField(
-                                  initialValue: '25',
+                                  initialValue: '20',
                                   keyboardType: TextInputType.number,
                                   decoration: const InputDecoration(
-                                    suffixText: 'MCQs',
+                                    suffixText: 'Qs',
                                   ),
                                   validator: (val) =>
-                                      int.tryParse(val ?? '') == null ? 'Invalid' : null,
-                                  onSaved: (val) => questionsSolved = int.parse(val!),
+                                      int.tryParse(val ?? '') == null
+                                          ? 'Invalid'
+                                          : null,
+                                  onSaved: (val) =>
+                                      questionsSolved = int.parse(val!),
                                 ),
                               ],
                             ),
@@ -176,35 +199,37 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Important notes / formulas
                       const Text(
                         'গুরুত্বপূর্ণ নোট / ফর্মুলা / রিভিশন পয়েন্ট:',
-                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                        style:
+                            TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                       ),
                       const SizedBox(height: 6),
                       TextFormField(
                         maxLines: 3,
                         decoration: const InputDecoration(
-                          hintText: 'সূত্র, গুরুত্বপূর্ণ সাল, বা মক টেস্টের ভুলের কারণ...',
+                          hintText:
+                              'সূত্র, গুরুত্বপূর্ণ পয়েন্ট, বা মক টেস্টের ভুলের কারণ...',
                         ),
                         onSaved: (val) => notes = val ?? '',
                       ),
                       const SizedBox(height: 14),
 
-                      // Confidence Level (1-5)
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
                             'আত্মবিশ্বাস (Confidence):',
-                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                            style: TextStyle(
+                                color: Color(0xFF94A3B8), fontSize: 13),
                           ),
                           Row(
                             children: List.generate(5, (index) {
                               final starIndex = index + 1;
                               return GestureDetector(
                                 onTap: () {
-                                  setModalState(() => confidenceLevel = starIndex);
+                                  setModalState(
+                                      () => confidenceLevel = starIndex);
                                 },
                                 child: Icon(
                                   starIndex <= confidenceLevel
@@ -220,7 +245,6 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                       ),
                       const SizedBox(height: 10),
 
-                      // Needs Revision Checkbox
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text(
@@ -229,11 +253,11 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                         ),
                         value: needsRevision,
                         activeColor: const Color(0xFF6366F1),
-                        onChanged: (val) => setModalState(() => needsRevision = val),
+                        onChanged: (val) =>
+                            setModalState(() => needsRevision = val),
                       ),
                       const SizedBox(height: 16),
 
-                      // Save Button
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton.icon(
@@ -251,16 +275,18 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                                 confidenceLevel: confidenceLevel,
                                 needsRevision: needsRevision,
                                 nextRevisionDate: needsRevision
-                                    ? DateTime.now().add(const Duration(days: 3))
+                                    ? DateTime.now()
+                                        .add(const Duration(days: 3))
                                     : null,
                               );
                               await StorageService.addStudyLog(newLog);
                               _loadLogs();
+                              widget.onLogsChanged?.call();
                               if (context.mounted) Navigator.pop(context);
                             }
                           },
                           icon: const Icon(Icons.save_rounded),
-                          label: const Text('সংরক্ষণ করুন (Save Study Log)'),
+                          label: const Text('সংরক্ষণ করুন (Save)'),
                         ),
                       ),
                     ],
@@ -275,12 +301,16 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
   }
 
   Color _getSubjectColor(String subject) {
-    if (subject.contains('Maths')) return const Color(0xFF6366F1);
+    if (subject.contains('Math')) return const Color(0xFF6366F1);
     if (subject.contains('Reasoning')) return const Color(0xFFF59E0B);
     if (subject.contains('Science')) return const Color(0xFF10B981);
-    if (subject.contains('Awareness') || subject.contains('Current')) {
+    if (subject.contains('GK') || subject.contains('Current')) {
       return const Color(0xFF06B6D4);
     }
+    if (subject.contains('English')) return const Color(0xFF3B82F6);
+    if (subject.contains('Language')) return const Color(0xFF14B8A6);
+    if (subject.contains('Revision')) return const Color(0xFFA855F7);
+    if (subject.contains('Mock')) return const Color(0xFFEF4444);
     return const Color(0xFFEC4899);
   }
 
@@ -290,12 +320,14 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
         ? _logs
         : _logs.where((l) => l.subject.contains(_selectedFilter)).toList();
 
-    final totalMinutes = _logs.fold<int>(0, (sum, item) => sum + item.durationMinutes);
-    final totalMCQs = _logs.fold<int>(0, (sum, item) => sum + item.questionsSolved);
+    final totalMinutes =
+        _logs.fold<int>(0, (sum, item) => sum + item.durationMinutes);
+    final totalQuestions =
+        _logs.fold<int>(0, (sum, item) => sum + item.questionsSolved);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('RRB NTPC Study Journal'),
+        title: const Text('Study Log'),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openAddLogDialog,
@@ -308,9 +340,9 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
       ),
       body: Column(
         children: [
-          // Total Study Hours & MCQs Banner
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
             child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -325,7 +357,8 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                     children: [
                       const Text(
                         'মোট পড়াশোনা',
-                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                        style:
+                            TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -338,16 +371,18 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                       ),
                     ],
                   ),
-                  Container(width: 1, height: 35, color: const Color(0xFF334155)),
+                  Container(
+                      width: 1, height: 35, color: const Color(0xFF334155)),
                   Column(
                     children: [
                       const Text(
-                        'মোট প্র্যাকটিস MCQ',
-                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                        'মোট প্রশ্ন / MCQ',
+                        style:
+                            TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '$totalMCQs MCQs',
+                        '$totalQuestions Qs',
                         style: const TextStyle(
                           color: Color(0xFF10B981),
                           fontSize: 18,
@@ -356,12 +391,14 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                       ),
                     ],
                   ),
-                  Container(width: 1, height: 35, color: const Color(0xFF334155)),
+                  Container(
+                      width: 1, height: 35, color: const Color(0xFF334155)),
                   Column(
                     children: [
                       const Text(
-                        'মোট অধ্যায়',
-                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                        'মোট টপিক',
+                        style:
+                            TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -378,14 +415,20 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
               ),
             ),
           ),
-
-          // Subject Filters
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Row(
-              children: ['All', 'Maths', 'Reasoning', 'Awareness', 'Science', 'Mock']
-                  .map((filter) {
+              children: const [
+                'All',
+                'Math',
+                'Reasoning',
+                'GK',
+                'Science',
+                'English',
+                'Mock',
+                'Revision',
+              ].map((filter) {
                 final isSelected = _selectedFilter == filter;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8.0),
@@ -393,8 +436,10 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                     selected: isSelected,
                     label: Text(filter),
                     labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : const Color(0xFF94A3B8),
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      color:
+                          isSelected ? Colors.white : const Color(0xFF94A3B8),
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
                     ),
                     backgroundColor: const Color(0xFF1E293B),
                     selectedColor: const Color(0xFF6366F1),
@@ -404,7 +449,7 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                           ? const Color(0xFF6366F1)
                           : const Color(0xFF334155),
                     ),
-                    onSelected: (val) {
+                    onSelected: (_) {
                       setState(() => _selectedFilter = filter);
                     },
                   ),
@@ -412,8 +457,6 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
               }).toList(),
             ),
           ),
-
-          // Log List
           Expanded(
             child: filteredLogs.isEmpty
                 ? Center(
@@ -428,19 +471,25 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                         const SizedBox(height: 12),
                         const Text(
                           'আজকের পড়ার এন্ট্রি এখনো যোগ করেননি',
-                          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 15),
+                          style:
+                              TextStyle(color: Color(0xFF94A3B8), fontSize: 15),
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'নিচের "+ আজ কী পড়লাম" বাটনে ক্লিক করে যোগ করুন',
-                          style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                          'নিচের "+ আজ কী পড়লাম+" বাটনে ক্লিক করে যোগ করুন',
+                          style:
+                              TextStyle(color: Color(0xFF64748B), fontSize: 12),
                         ),
                       ],
                     ),
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.only(
-                        left: 16, right: 16, top: 8, bottom: 80),
+                      left: 16,
+                      right: 16,
+                      top: 8,
+                      bottom: 90,
+                    ),
                     itemCount: filteredLogs.length,
                     itemBuilder: (context, index) {
                       final item = filteredLogs[index];
@@ -454,9 +503,9 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  // Subject Tag
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 10, vertical: 4),
@@ -489,8 +538,10 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                                         icon: const Icon(Icons.delete_outline,
                                             size: 18, color: Color(0xFF94A3B8)),
                                         onPressed: () async {
-                                          await StorageService.deleteStudyLog(item.id);
+                                          await StorageService.deleteStudyLog(
+                                              item.id);
                                           _loadLogs();
+                                          widget.onLogsChanged?.call();
                                         },
                                       ),
                                     ],
@@ -515,22 +566,24 @@ class _StudyLogScreenState extends State<StudyLogScreen> {
                                   Text(
                                     item.durationText,
                                     style: TextStyle(
-                                        color: Colors.blue.shade300, fontSize: 12),
+                                        color: Colors.blue.shade300,
+                                        fontSize: 12),
                                   ),
                                   const SizedBox(width: 14),
                                   Icon(Icons.check_circle_outline,
                                       size: 14, color: Colors.green.shade300),
                                   const SizedBox(width: 4),
                                   Text(
-                                    '${item.questionsSolved} MCQs',
+                                    '${item.questionsSolved} Qs',
                                     style: TextStyle(
-                                        color: Colors.green.shade300, fontSize: 12),
+                                        color: Colors.green.shade300,
+                                        fontSize: 12),
                                   ),
                                   const SizedBox(width: 14),
                                   Row(
                                     children: List.generate(
                                       item.confidenceLevel,
-                                      (i) => const Icon(Icons.star,
+                                      (_) => const Icon(Icons.star,
                                           size: 12, color: Colors.amber),
                                     ),
                                   ),

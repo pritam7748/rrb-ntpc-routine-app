@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/routine_item.dart';
 import '../models/study_log.dart';
 import '../services/alarm_service.dart';
 import '../services/storage_service.dart';
-import '../widgets/ntpc_countdown_card.dart';
+import '../widgets/routine_hero_card.dart';
 import '../widgets/study_stat_card.dart';
 import 'routine_screen.dart';
 import 'study_log_screen.dart';
@@ -18,14 +19,52 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
+  int _dataVersion = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    AlarmService.onDataChanged = _bumpVersion;
+  }
+
+  @override
+  void dispose() {
+    if (AlarmService.onDataChanged == _bumpVersion) {
+      AlarmService.onDataChanged = null;
+    }
+    super.dispose();
+  }
+
+  void _bumpVersion() {
+    if (mounted) {
+      setState(() => _dataVersion++);
+    }
+  }
+
+  void _selectTab(int index) {
+    setState(() {
+      _currentIndex = index;
+      _dataVersion++;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final screens = [
-      const DashboardTab(),
-      const RoutineScreen(),
-      const StudyLogScreen(),
-      const SettingsScreen(),
+      DashboardTab(
+        refreshVersion: _dataVersion,
+        onSelectTab: _selectTab,
+      ),
+      RoutineScreen(
+        refreshVersion: _dataVersion,
+        onRoutinesChanged: _bumpVersion,
+      ),
+      StudyLogScreen(
+        onLogsChanged: _bumpVersion,
+      ),
+      SettingsScreen(
+        onSettingsChanged: _bumpVersion,
+      ),
     ];
 
     return Scaffold(
@@ -42,28 +81,29 @@ class _HomeScreenState extends State<HomeScreen> {
           selectedIndex: _currentIndex,
           backgroundColor: Colors.transparent,
           indicatorColor: const Color(0xFF6366F1).withOpacity(0.25),
-          onDestinationSelected: (index) {
-            setState(() => _currentIndex = index);
-          },
+          onDestinationSelected: _selectTab,
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.dashboard_outlined),
-              selectedIcon: Icon(Icons.dashboard_rounded, color: Color(0xFF6366F1)),
-              label: 'ড্যাশবোর্ড',
+              selectedIcon:
+                  Icon(Icons.dashboard_rounded, color: Color(0xFF6366F1)),
+              label: 'হোম',
             ),
             NavigationDestination(
               icon: Icon(Icons.alarm_outlined),
               selectedIcon: Icon(Icons.alarm_rounded, color: Color(0xFF6366F1)),
-              label: 'রুটিন ও অ্যালার্ম',
+              label: 'রুটিন',
             ),
             NavigationDestination(
               icon: Icon(Icons.menu_book_outlined),
-              selectedIcon: Icon(Icons.menu_book_rounded, color: Color(0xFF6366F1)),
-              label: 'আজ কী পড়লাম',
+              selectedIcon:
+                  Icon(Icons.menu_book_rounded, color: Color(0xFF6366F1)),
+              label: 'স্টাডি লগ',
             ),
             NavigationDestination(
               icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings_rounded, color: Color(0xFF6366F1)),
+              selectedIcon:
+                  Icon(Icons.settings_rounded, color: Color(0xFF6366F1)),
               label: 'সেটিংস',
             ),
           ],
@@ -74,7 +114,14 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class DashboardTab extends StatefulWidget {
-  const DashboardTab({super.key});
+  final int refreshVersion;
+  final ValueChanged<int> onSelectTab;
+
+  const DashboardTab({
+    super.key,
+    required this.refreshVersion,
+    required this.onSelectTab,
+  });
 
   @override
   State<DashboardTab> createState() => _DashboardTabState();
@@ -84,11 +131,30 @@ class _DashboardTabState extends State<DashboardTab> {
   List<RoutineItem> _routines = [];
   List<StudyLog> _logs = [];
   int _streak = 0;
+  String _goalLabel = 'Daily Study & Routine';
+  Timer? _countdownTimer;
 
   @override
   void initState() {
     super.initState();
     _refreshData();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion) {
+      _refreshData();
+    }
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
   }
 
   void _refreshData() {
@@ -96,40 +162,83 @@ class _DashboardTabState extends State<DashboardTab> {
       _routines = StorageService.getRoutines();
       _logs = StorageService.getStudyLogs();
       _streak = StorageService.getStreakCount();
+      _goalLabel = StorageService.getGoalLabel();
     });
   }
 
   RoutineItem? get _nextRoutine {
-    final now = DateTime.now();
-    final nowMinutes = now.hour * 60 + now.minute;
     final enabled = _routines.where((r) => r.isEnabled).toList();
     if (enabled.isEmpty) return null;
-
-    // Find next today
-    enabled.sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
-    for (final r in enabled) {
-      if ((r.hour * 60 + r.minute) >= nowMinutes) {
-        return r;
-      }
-    }
+    enabled.sort(
+      (a, b) => AlarmService.getNextTriggerTime(a)
+          .compareTo(AlarmService.getNextTriggerTime(b)),
+    );
     return enabled.first;
+  }
+
+  Future<void> _editGoal() async {
+    final controller = TextEditingController(text: _goalLabel);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: const Text('আপনার লক্ষ্য / পরীক্ষা'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'যেমন: SSC, WBCS, Banking, NEET, JEE, Board Exam...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result != null && result.isNotEmpty) {
+      await StorageService.setGoalLabel(result);
+      _refreshData();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalMinutesToday = _logs.fold<int>(0, (sum, e) => sum + e.durationMinutes);
-    final totalMCQsToday = _logs.fold<int>(0, (sum, e) => sum + e.questionsSolved);
+    final now = DateTime.now();
+    final todayLogs = _logs.where(
+      (e) =>
+          e.date.year == now.year &&
+          e.date.month == now.month &&
+          e.date.day == now.day,
+    );
+    final totalMinutesToday =
+        todayLogs.fold<int>(0, (sum, e) => sum + e.durationMinutes);
+    final totalQuestionsToday =
+        todayLogs.fold<int>(0, (sum, e) => sum + e.questionsSolved);
     final activeRoutinesCount = _routines.where((r) => r.isEnabled).length;
     final next = _nextRoutine;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.directions_railway_filled, color: Color(0xFF06B6D4), size: 22),
-            SizedBox(width: 8),
-            Text('RRB NTPC Planner'),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(7),
+              child: Image.asset(
+                'assets/icons/app_icon.png',
+                width: 26,
+                height: 26,
+              ),
+            ),
+            const SizedBox(width: 9),
+            const Text('Routine'),
           ],
         ),
         actions: [
@@ -144,30 +253,35 @@ class _DashboardTabState extends State<DashboardTab> {
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
           children: [
-            // Motivational Banner & Streak Card
-            NtpcCountdownCard(streakDays: _streak),
+            RoutineHeroCard(
+              goalLabel: _goalLabel,
+              streakDays: _streak,
+              onEditGoal: _editGoal,
+            ),
             const SizedBox(height: 18),
 
-            // Next Routine Highlight Card
+            // Next Upcoming Alarm Card or Quick Set CTA
             if (next != null)
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF6366F1).withOpacity(0.4)),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: const Color(0xFF6366F1).withOpacity(0.45),
+                  ),
                 ),
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF6366F1).withOpacity(0.2),
+                        color: const Color(0xFFF59E0B).withOpacity(0.18),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
-                        Icons.access_alarm_rounded,
-                        color: Color(0xFF6366F1),
+                        Icons.alarm_rounded,
+                        color: Color(0xFFFBBF24),
                         size: 26,
                       ),
                     ),
@@ -176,15 +290,15 @@ class _DashboardTabState extends State<DashboardTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'পরবর্তী রুটিন (Next Upcoming)',
-                            style: TextStyle(
-                              color: Color(0xFF94A3B8),
+                          Text(
+                            'পরবর্তী অ্যালার্ম • ${AlarmService.formatCountdown(AlarmService.getNextTriggerTime(next).difference(now))} পরে',
+                            style: const TextStyle(
+                              color: Color(0xFF06B6D4),
                               fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 3),
                           Text(
                             next.title,
                             maxLines: 1,
@@ -197,9 +311,9 @@ class _DashboardTabState extends State<DashboardTab> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Time: ${next.formattedTime} (${next.category})',
+                            '${next.formattedTime} • ${next.category}',
                             style: const TextStyle(
-                              color: Color(0xFF06B6D4),
+                              color: Color(0xFF94A3B8),
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
                             ),
@@ -208,15 +322,89 @@ class _DashboardTabState extends State<DashboardTab> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.play_circle_fill_rounded,
-                          color: Color(0xFFEF4444), size: 32),
-                      tooltip: 'Trigger Alarm Now',
-                      onPressed: () {
-                        AlarmService.startAlarmRinging(
+                      icon: const Icon(
+                        Icons.play_circle_fill_rounded,
+                        color: Color(0xFFEF4444),
+                        size: 32,
+                      ),
+                      tooltip: 'Test Alarm (3s)',
+                      onPressed: () async {
+                        await AlarmService.scheduleTestAlarm(
+                          3,
                           title: next.title,
                           category: next.category,
                         );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                '⏰ ৩ সেকেন্ডে অ্যালার্ম বাজবে! অ্যাপ কেটে দিলেও বাজবে।',
+                              ),
+                              backgroundColor: Color(0xFF6366F1),
+                            ),
+                          );
+                        }
                       },
+                    ),
+                  ],
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: const Color(0xFF6366F1).withOpacity(0.45),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF6366F1).withOpacity(0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.alarm_add_rounded,
+                        color: Color(0xFF818CF8),
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'কোনো অ্যালার্ম চালু নেই',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'রুটিন ট্যাব থেকে নিজের সময়মতো অ্যালার্ম অন করুন।',
+                            style: TextStyle(
+                              color: Color(0xFF94A3B8),
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => widget.onSelectTab(1),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                      ),
+                      child: const Text('Set Now',
+                          style: TextStyle(fontSize: 12)),
                     ),
                   ],
                 ),
@@ -224,26 +412,27 @@ class _DashboardTabState extends State<DashboardTab> {
 
             const SizedBox(height: 18),
 
-            // Statistics Grid (Study Hours, MCQs, Routines)
+            // Statistics Grid
             Row(
               children: [
                 Expanded(
                   child: StudyStatCard(
-                    title: 'আজকের পড়া',
-                    value: '${totalMinutesToday ~/ 60}h ${totalMinutesToday % 60}m',
-                    subtitle: 'Study Time',
-                    icon: Icons.timer,
-                    accentColor: const Color(0xFF06B6D4),
+                    title: 'অ্যাক্টিভ অ্যালার্ম',
+                    value: '$activeRoutinesCount',
+                    subtitle: 'Routines',
+                    icon: Icons.alarm_rounded,
+                    accentColor: const Color(0xFFF59E0B),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: StudyStatCard(
-                    title: 'প্র্যাকটিস MCQ',
-                    value: '$totalMCQsToday',
-                    subtitle: 'Questions',
-                    icon: Icons.assignment_turned_in,
-                    accentColor: const Color(0xFF10B981),
+                    title: 'আজকের পড়া',
+                    value:
+                        '${totalMinutesToday ~/ 60}h ${totalMinutesToday % 60}m',
+                    subtitle: 'Today',
+                    icon: Icons.timer_rounded,
+                    accentColor: const Color(0xFF06B6D4),
                   ),
                 ),
               ],
@@ -253,21 +442,21 @@ class _DashboardTabState extends State<DashboardTab> {
               children: [
                 Expanded(
                   child: StudyStatCard(
-                    title: 'অ্যাক্টিভ অ্যালার্ম',
-                    value: '$activeRoutinesCount',
-                    subtitle: 'Routines',
-                    icon: Icons.alarm,
-                    accentColor: const Color(0xFFEF4444),
+                    title: 'আজকের প্রশ্ন',
+                    value: '$totalQuestionsToday',
+                    subtitle: 'Practice',
+                    icon: Icons.assignment_turned_in_rounded,
+                    accentColor: const Color(0xFF10B981),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: StudyStatCard(
-                    title: 'টপিক স্টোর',
+                    title: 'সেভড টপিক',
                     value: '${_logs.length}',
-                    subtitle: 'Topics Saved',
+                    subtitle: 'Total Logs',
                     icon: Icons.bookmarks_rounded,
-                    accentColor: const Color(0xFFF59E0B),
+                    accentColor: const Color(0xFF6366F1),
                   ),
                 ),
               ],
@@ -275,12 +464,12 @@ class _DashboardTabState extends State<DashboardTab> {
 
             const SizedBox(height: 22),
 
-            // Recent Study Entries Header
+            // Recent Study Entries
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'সাম্প্রতিক পড়ার হিস্ট্রি',
+                  'সাম্প্রতিক স্টাডি লগ',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -288,12 +477,8 @@ class _DashboardTabState extends State<DashboardTab> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () {
-                    // Navigate to StudyLog tab
-                    final homeState = context.findAncestorStateOfType<_HomeScreenState>();
-                    homeState?.setState(() => homeState._currentIndex = 2);
-                  },
-                  child: const Text('সব দেখুন (View All)'),
+                  onPressed: () => widget.onSelectTab(2),
+                  child: const Text('সব দেখুন'),
                 ),
               ],
             ),
@@ -308,7 +493,7 @@ class _DashboardTabState extends State<DashboardTab> {
                 ),
                 child: const Center(
                   child: Text(
-                    'আজকের পড়ার কোনো তথ্য এখনো যোগ করেননি।\n"আজ কী পড়লাম" ট্যাবে গিয়ে সহজে যোগ করুন!',
+                    'আজকের পড়ার কোনো তথ্য এখনো যোগ করেননি।\n"স্টাডি লগ" ট্যাবে গিয়ে সহজে সেভ করুন!',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                   ),
@@ -320,24 +505,30 @@ class _DashboardTabState extends State<DashboardTab> {
                   margin: const EdgeInsets.only(bottom: 10),
                   child: ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: const Color(0xFF6366F1).withOpacity(0.2),
-                      child: const Icon(Icons.book, color: Color(0xFF6366F1), size: 18),
+                      backgroundColor:
+                          const Color(0xFF6366F1).withOpacity(0.2),
+                      child: const Icon(Icons.book,
+                          color: Color(0xFF6366F1), size: 18),
                     ),
                     title: Text(
                       item.topic,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                     subtitle: Text(
-                      '${item.subject} • ${item.durationText} • ${item.questionsSolved} MCQs',
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                      '${item.subject} • ${item.durationText} • ${item.questionsSolved} Qs',
+                      style: const TextStyle(
+                          fontSize: 11, color: Color(0xFF94A3B8)),
                     ),
                     trailing: Text(
                       item.formattedDate.split(',').last.trim(),
-                      style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                      style: const TextStyle(
+                          fontSize: 10, color: Color(0xFF64748B)),
                     ),
                   ),
                 );
               }),
+            const SizedBox(height: 16),
           ],
         ),
       ),
